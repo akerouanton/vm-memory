@@ -53,7 +53,10 @@ pub use guest_memory::{
 pub mod io;
 pub use io::{ReadVolatile, WriteVolatile};
 
-#[cfg(all(feature = "backend-mmap", not(feature = "xen"), unix))]
+#[cfg(all(feature = "backend-mmap", feature = "hvf", target_os = "macos"))]
+mod mmap_hvf;
+
+#[cfg(all(feature = "backend-mmap", not(any(feature = "xen", feature = "hvf")), unix))]
 mod mmap_unix;
 
 #[cfg(all(feature = "backend-mmap", feature = "xen", unix))]
