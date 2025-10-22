@@ -29,10 +29,13 @@ use crate::guest_memory::{
 use crate::volatile_memory::{VolatileMemory, VolatileSlice};
 use crate::{AtomicAccess, Bytes};
 
+#[cfg(all(feature = "mach", unix))]
+pub use crate::mmap_mach::{Error as MmapRegionError, MmapRegion, MmapRegionBuilder};
+
 #[cfg(all(feature = "hvf", unix))]
 pub use crate::mmap_hvf::{Error as MmapRegionError, MmapRegion, MmapRegionBuilder};
 
-#[cfg(all(not(any(feature = "xen", feature = "hvf")), unix))]
+#[cfg(all(not(any(feature = "xen", feature = "hvf", feature = "mach")), unix))]
 pub use crate::mmap_unix::{Error as MmapRegionError, MmapRegion, MmapRegionBuilder};
 
 #[cfg(all(feature = "xen", unix))]

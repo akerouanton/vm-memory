@@ -17,6 +17,7 @@ backend-bitmap = []
 backend-mmap = []
 backend-atomic = ["arc-swap"]
 hvf = ["backend-mmap"]
+mach = ["backend-mmap"]
 xen = ["backend-mmap", "bitflags", "vmm-sys-util"]
 
 [dependencies]
