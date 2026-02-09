@@ -19,6 +19,12 @@ use std::ptr::null_mut;
 use std::result;
 use std::backtrace::Backtrace;
 
+use libc::{mach_error_string, KERN_SUCCESS, VM_MAKE_TAG};
+use mach2::traps::mach_task_self;
+use mach2::vm::{mach_vm_allocate, mach_vm_deallocate};
+use mach2::vm_statistics::{VM_FLAGS_4GB_CHUNK, VM_FLAGS_ANYWHERE, VM_MEMORY_APPLICATION_SPECIFIC_1};
+use mach2::vm_types::{mach_vm_address_t, mach_vm_size_t};
+
 use crate::bitmap::{Bitmap, BS};
 use crate::guest_memory::FileOffset;
 use crate::mmap::{check_file_offset, NewBitmap};
@@ -45,6 +51,9 @@ pub enum Error {
     /// The `mmap` call returned an error.
     #[error("{0}")]
     Mmap(io::Error),
+    // The `mach_vm_allocate` call returned an error.
+    #[error("{0}")]
+    VMAllocate(String),
     /// Seeking the end of the file returned an error.
     #[error("Error seeking the end of the file: {0}")]
     SeekEnd(io::Error),
@@ -152,16 +161,27 @@ impl<B: Bitmap> MmapRegionBuilder<B> {
         }
 
         let bt = Backtrace::capture();
-        eprintln!("=== HVF Memory Allocation Backtrace ===");
+        eprintln!("=== Mach Allocation Backtrace ===");
         eprintln!("{}", bt);
         eprintln!("=====================================");
 
-        // hv_vm_allocate doesn't support any flags. Ignore them.
-        let mut allocated_ptr: *mut std::os::raw::c_void = std::ptr::null_mut();
-        let alloc_result = unsafe { hypervisor::hv_vm_allocate(&mut allocated_ptr, self.size, hypervisor::HV_ALLOCATE_DEFAULT) };
+        let mut addr: mach_vm_address_t = 0;
+        let kr = unsafe { mach_vm_allocate(
+            mach_task_self(), 
+            &mut addr as *mut u64,
+            self.size as u64, 
+            (VM_MAKE_TAG(VM_MEMORY_APPLICATION_SPECIFIC_1 as u8) as i32) | VM_FLAGS_ANYWHERE | VM_FLAGS_4GB_CHUNK,
+        ) };
+        if kr != KERN_SUCCESS {
+            let err = unsafe { 
+                let c_str = std::ffi::CStr::from_ptr(mach_error_string(kr));
+                c_str.to_string_lossy().into_owned()
+            };
+            return Err(Error::VMAllocate(err));
+        }
 
         Ok(MmapRegion {
-            addr: allocated_ptr as *mut u8,
+            addr: addr as *mut u8,
             size: self.size,
             bitmap: self.bitmap,
             file_offset: self.file_offset,
@@ -457,7 +477,10 @@ impl<B> Drop for MmapRegion<B> {
             // else is holding a reference to it.
             unsafe {
                 // Use hypervisor.framework hv_vm_deallocate
-                hypervisor::hv_vm_deallocate(self.addr as *mut std::os::raw::c_void, self.size);
+                let kr = mach_vm_deallocate(mach_task_self(), *self.addr as u64, self.size as mach_vm_size_t);
+                if kr != KERN_SUCCESS {
+                    error!("failed to deallocate memory addr={:p}", self.addr);
+                }
 
                 #[cfg(not(target_os = "macos"))]
                 libc::munmap(self.addr as *mut libc::c_void, self.size);

@@ -25,6 +25,9 @@
 compile_error!("vm-memory only supports 64-bit targets!");
 
 #[macro_use]
+extern crate log;
+
+#[macro_use]
 pub mod address;
 pub use address::{Address, AddressValue};
 

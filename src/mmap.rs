@@ -193,6 +193,7 @@ impl<B: Bitmap> Bytes<MemoryRegionAddress> for GuestRegionMmap<B> {
     /// ```
     fn write(&self, buf: &[u8], addr: MemoryRegionAddress) -> guest_memory::Result<usize> {
         let maddr = addr.raw_value() as usize;
+        info!("Writing {} bytes to addr={:x}. Backtrace:\n{}", buf.len(), addr.0, std::backtrace::Backtrace::force_capture());
         self.as_volatile_slice()
             .unwrap()
             .write(buf, maddr)
@@ -225,6 +226,7 @@ impl<B: Bitmap> Bytes<MemoryRegionAddress> for GuestRegionMmap<B> {
 
     fn write_slice(&self, buf: &[u8], addr: MemoryRegionAddress) -> guest_memory::Result<()> {
         let maddr = addr.raw_value() as usize;
+        info!("Writing slice of {} bytes to addr={:x}", buf.len(), addr.0);
         self.as_volatile_slice()
             .unwrap()
             .write_slice(buf, maddr)
@@ -429,6 +431,7 @@ impl<B: Bitmap> Bytes<MemoryRegionAddress> for GuestRegionMmap<B> {
         addr: MemoryRegionAddress,
         order: Ordering,
     ) -> guest_memory::Result<()> {
+        info!("Storing to addr={:x}", addr.0);
         self.as_volatile_slice().and_then(|s| {
             s.store(val, addr.raw_value() as usize, order)
                 .map_err(Into::into)
